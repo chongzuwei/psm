@@ -91,8 +91,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved')));
         Navigator.of(context).pop();
       }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        final message = error.code == 'permission-denied'
+            ? 'Photo upload permission was denied. Deploy the latest Storage rules and try again.'
+            : 'Save failed (${error.code}).';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $error')));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -136,53 +143,96 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Edit profile')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              // Profile photo
-              CircleAvatar(
-                radius: 44,
-                backgroundImage: _pickedBytes != null
-                    ? MemoryImage(_pickedBytes!)
-                    : (_photoUrl != null ? NetworkImage(_photoUrl!) as ImageProvider : null),
-                child: _pickedBytes == null && _photoUrl == null ? const Icon(Icons.person, size: 44) : null,
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  FilledButton(
-                    onPressed: _pickImage,
-                    child: const Text('Change photo'),
+      body: Form(
+        key: _formKey,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 52,
+                        backgroundColor: const Color(0xFFE0F2FE),
+                        backgroundImage: _pickedBytes != null
+                            ? MemoryImage(_pickedBytes!)
+                            : (_photoUrl != null
+                                ? NetworkImage(_photoUrl!) as ImageProvider
+                                : null),
+                        child: _pickedBytes == null && _photoUrl == null
+                            ? const Icon(Icons.person, size: 52, color: Color(0xFF0369A1))
+                            : null,
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Material(
+                          color: Theme.of(context).colorScheme.primary,
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            tooltip: 'Change profile photo',
+                            onPressed: _pickImage,
+                            color: Colors.white,
+                            icon: const Icon(Icons.camera_alt_outlined, size: 19),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  if (_pickedImage != null)
-                    Text('Image selected', style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _displayNameController,
-                decoration: const InputDecoration(labelText: 'Display name', border: OutlineInputBorder()),
-                validator: (v) => (v?.trim().isEmpty ?? true) ? 'Enter a display name' : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _bioController,
-                decoration: const InputDecoration(labelText: 'Bio (optional)', border: OutlineInputBorder()),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _isSaving ? null : _save,
-                  child: Text(_isSaving ? 'Saving...' : 'Save profile'),
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Center(
+                  child: Text(
+                    _pickedImage == null ? 'Add a profile photo' : 'New photo selected',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text('Personal details', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _displayNameController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Full name',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                  validator: (v) => (v?.trim().isEmpty ?? true) ? 'Enter a display name' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: widget.user.email ?? '',
+                  readOnly: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Email address',
+                    prefixIcon: Icon(Icons.email_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _bioController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'About you (optional)',
+                    hintText: 'Tell the school a little about yourself',
+                    prefixIcon: Icon(Icons.notes_outlined),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _isSaving ? null : _save,
+                    icon: const Icon(Icons.save_outlined),
+                    label: Text(_isSaving ? 'Saving...' : 'Save changes'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

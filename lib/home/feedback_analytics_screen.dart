@@ -58,22 +58,78 @@ class FeedbackAnalyticsScreen extends StatelessWidget {
               final difficulty = averageScore == null
                   ? null
                   : 100 - averageScore;
+              final ratingCounts = List<int>.generate(
+                5,
+                (index) => ratings.where((rating) => rating.round() == index + 1).length,
+              );
 
               return ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                 children: [
                   Text(
-                    'Lesson engagement and assessment difficulty',
+                    'Customer feedback',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Use student feedback and quiz results to improve lesson delivery.',
+                    'See how students feel about your lessons.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
+                  const SizedBox(height: 16),
+                  _RatingSummary(
+                    averageRating: averageRating,
+                    responseCount: feedback.length,
+                    counts: ratingCounts,
+                  ),
                   const SizedBox(height: 20),
+                  Text(
+                    'Recent reviews',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _InsightSection(
+                    title: 'Student comments',
+                    icon: Icons.chat_bubble_outline,
+                    child: feedback.isEmpty
+                        ? const Text(
+                            'No student feedback has been submitted yet.',
+                          )
+                        : Column(
+                            children: feedback.take(5).map((document) {
+                              final data = document.data();
+                              final text =
+                                  data['text'] as String? ??
+                                  data['comment'] as String? ??
+                                  'No written comment';
+                              final rating = _number(data['rating']);
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const CircleAvatar(
+                                  backgroundColor: Color(0xFFE0F2FE),
+                                  child: Icon(Icons.person_outline, color: Color(0xFF0369A1)),
+                                ),
+                                title: Text(text),
+                                subtitle: rating == null
+                                    ? null
+                                    : Text(
+                                        '${rating.toStringAsFixed(0)} / 5  |  Student feedback',
+                                      ),
+                              );
+                            }).toList(),
+                          ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Teaching analytics',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final columns = constraints.maxWidth >= 620 ? 2 : 1;
@@ -85,22 +141,6 @@ class FeedbackAnalyticsScreen extends StatelessWidget {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         children: [
-                          _MetricCard(
-                            label: 'Feedback received',
-                            value: '${feedback.length}',
-                            detail: 'Responses',
-                            icon: Icons.forum_outlined,
-                            color: const Color(0xFF2563EB),
-                          ),
-                          _MetricCard(
-                            label: 'Average rating',
-                            value: averageRating == null
-                                ? '--'
-                                : '${averageRating.toStringAsFixed(1)} / 5',
-                            detail: 'Lesson sentiment',
-                            icon: Icons.star_outline,
-                            color: const Color(0xFFD97706),
-                          ),
                           _MetricCard(
                             label: 'Quiz attempts',
                             value: '${attempts.length}',
@@ -123,34 +163,6 @@ class FeedbackAnalyticsScreen extends StatelessWidget {
                       );
                     },
                   ),
-                  const SizedBox(height: 24),
-                  _InsightSection(
-                    title: 'Recent feedback',
-                    icon: Icons.chat_bubble_outline,
-                    child: feedback.isEmpty
-                        ? const Text(
-                            'No student feedback has been submitted yet.',
-                          )
-                        : Column(
-                            children: feedback.take(5).map((document) {
-                              final data = document.data();
-                              final text =
-                                  data['text'] as String? ??
-                                  data['comment'] as String? ??
-                                  'No written comment';
-                              final rating = _number(data['rating']);
-                              return ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(text),
-                                subtitle: rating == null
-                                    ? null
-                                    : Text(
-                                        'Rating: ${rating.toStringAsFixed(1)} / 5',
-                                      ),
-                              );
-                            }).toList(),
-                          ),
-                  ),
                 ],
               );
             },
@@ -168,6 +180,87 @@ class FeedbackAnalyticsScreen extends StatelessWidget {
   static double? _average(List<double> values) {
     if (values.isEmpty) return null;
     return values.reduce((left, right) => left + right) / values.length;
+  }
+}
+
+class _RatingSummary extends StatelessWidget {
+  const _RatingSummary({
+    required this.averageRating,
+    required this.responseCount,
+    required this.counts,
+  });
+
+  final double? averageRating;
+  final int responseCount;
+  final List<int> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    final maximum = counts.fold<int>(0, (current, value) => value > current ? value : current);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 124,
+              child: Column(
+                children: [
+                  Text(
+                    averageRating?.toStringAsFixed(1) ?? '--',
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF102A43),
+                    ),
+                  ),
+                  const Icon(Icons.star, color: Color(0xFFF59E0B), size: 28),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Based on $responseCount reviews',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                children: List.generate(5, (index) {
+                  final stars = 5 - index;
+                  final count = counts[stars - 1];
+                  final progress = maximum == 0 ? 0.0 : count / maximum;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 28, child: Text('$stars')),
+                        const Icon(Icons.star, size: 15, color: Color(0xFFF59E0B)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 8,
+                              backgroundColor: const Color(0xFFE2E8F0),
+                              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF059669)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 20, child: Text('$count', textAlign: TextAlign.right)),
+                      ],
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

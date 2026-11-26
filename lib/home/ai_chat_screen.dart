@@ -139,6 +139,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
   }
 
+  void _askSuggested(String prompt) {
+    _questionController.text = prompt;
+    _askQuestion();
+  }
+
   String _errorDetail(String body) {
     try {
       final data = jsonDecode(body) as Map<String, dynamic>;
@@ -165,7 +170,16 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ask AI'),
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Study Assistant'),
+            Text(
+              'Ask about your quiz topics',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Clear chat',
@@ -198,6 +212,31 @@ class _AiChatScreenState extends State<AiChatScreen> {
               },
             ),
           ),
+          if (_messages.length == 1 && !_isLoading)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _PromptChip(
+                      label: 'Show me a quiz example',
+                      onPressed: () => _askSuggested('Show me a quiz example'),
+                    ),
+                    _PromptChip(
+                      label: 'Explain this topic',
+                      onPressed: () => _askSuggested('Explain this topic'),
+                    ),
+                    _PromptChip(
+                      label: 'Help me revise',
+                      onPressed: () => _askSuggested('Help me revise'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           SafeArea(
             top: false,
             child: Padding(
@@ -213,7 +252,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       textInputAction: TextInputAction.newline,
                       onSubmitted: (_) => _askQuestion(),
                       decoration: const InputDecoration(
-                        hintText: 'Ask about your quiz...',
+                        hintText: 'Ask a question...',
+                        prefixIcon: Icon(Icons.chat_bubble_outline),
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -252,30 +292,70 @@ class _MessageBubble extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Align(
       alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 520),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-        decoration: BoxDecoration(
-          color: message.isError
-              ? colorScheme.errorContainer
-              : message.isUser
-                  ? colorScheme.primary
-                  : colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Text(
-          message.text,
-          style: TextStyle(
-            color: message.isError
-                ? colorScheme.onErrorContainer
-                : message.isUser
-                    ? colorScheme.onPrimary
-                    : colorScheme.onSurfaceVariant,
-            height: 1.35,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (!message.isUser) ...[
+            const CircleAvatar(
+              radius: 16,
+              backgroundColor: Color(0xFFE0E7FF),
+              child: Icon(Icons.smart_toy_outlined, size: 18, color: Color(0xFF4338CA)),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Container(
+            constraints: const BoxConstraints(maxWidth: 520),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+            decoration: BoxDecoration(
+              color: message.isError
+                  ? colorScheme.errorContainer
+                  : message.isUser
+                      ? colorScheme.primary
+                      : colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              message.text,
+              style: TextStyle(
+                color: message.isError
+                    ? colorScheme.onErrorContainer
+                    : message.isUser
+                        ? colorScheme.onPrimary
+                        : colorScheme.onSurfaceVariant,
+                height: 1.35,
+              ),
+            ),
           ),
-        ),
+          if (message.isUser) ...[
+            const SizedBox(width: 8),
+            const CircleAvatar(
+              radius: 16,
+              backgroundColor: Color(0xFFDBEAFE),
+              child: Icon(Icons.person_outline, size: 18, color: Color(0xFF1D4ED8)),
+            ),
+          ],
+        ],
       ),
+    );
+  }
+}
+
+class _PromptChip extends StatelessWidget {
+  const _PromptChip({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return ActionChip(
+      avatar: const Icon(Icons.auto_awesome, size: 16),
+      label: Text(label),
+      onPressed: onPressed,
+      backgroundColor: const Color(0xFFF0F4FF),
+      side: const BorderSide(color: Color(0xFFD5DEFF)),
     );
   }
 }

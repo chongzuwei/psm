@@ -52,21 +52,43 @@ class RoleHomeScreen extends StatelessWidget {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text('${_toTitle(role)} Dashboard'),
+            title: Text(_dashboardTitle(role)),
             actions: [
-              IconButton(
-                tooltip: 'Edit profile',
-                onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ProfileScreen(
-                        user: user,
-                        firebaseReady: firebaseReady,
+              PopupMenuButton<String>(
+                tooltip: 'Account menu',
+                icon: const Icon(Icons.account_circle_outlined),
+                onSelected: (value) async {
+                  if (value == 'profile') {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ProfileScreen(
+                          user: user,
+                          firebaseReady: firebaseReady,
+                        ),
                       ),
-                    ),
-                  );
+                    );
+                  } else if (value == 'sign_out') {
+                    await FirebaseAuth.instance.signOut();
+                  }
                 },
-                icon: const Icon(Icons.person_outline),
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: 'profile',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.person_outline),
+                      title: Text('Edit profile'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'sign_out',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.logout),
+                      title: Text('Sign out'),
+                    ),
+                  ),
+                ],
               ),
               if (role == 'admin')
                 IconButton(
@@ -80,66 +102,207 @@ class RoleHomeScreen extends StatelessWidget {
                   },
                   icon: const Icon(Icons.supervisor_account_outlined),
                 ),
-              IconButton(
-                tooltip: 'Sign out',
-                onPressed: () async {
-                  await FirebaseAuth.instance.signOut();
-                },
-                icon: const Icon(Icons.logout),
-              ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _WelcomeCard(
-                role: role,
-                displayName: displayName,
-                email: user.email,
-              ),
-              const SizedBox(height: 16),
-              ScheduleAvailabilitySummary(
-                isAdmin: role == 'admin',
-                onManagePressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const ScheduleAvailabilityScreen(),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  _WelcomeCard(
+                    role: role,
+                    displayName: displayName,
+                    email: user.email,
+                  ),
+                  const SizedBox(height: 16),
+                  _HomeAnalysis(user: user, role: role),
+                  const SizedBox(height: 24),
+                  if (role != 'student') ...[
+                    Text(
+                      'Your schedule',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                  );
-                },
+                    const SizedBox(height: 8),
+                    ScheduleAvailabilitySummary(
+                      isAdmin: role == 'admin',
+                      onManagePressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const ScheduleAvailabilityScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Text(
+                    _nextStepsTitle(role),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cards = _roleCards(role, context);
+                      final columns = constraints.maxWidth >= 720 ? 2 : 1;
+                      if (columns == 1) {
+                        return Column(children: cards);
+                      }
+                      return GridView.count(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 0,
+                        childAspectRatio: 3.2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        children: cards,
+                      );
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              ..._roleCards(role, context),
-            ],
+            ),
           ),
           bottomNavigationBar: _DashboardBottomNav(
-            onMaterialsPressed: role == 'student'
+            selectedIndex: 0,
+            onHomePressed: () {},
+            learningLabel: role == 'parent'
+              ? 'Messages'
+              : role == 'admin'
+                ? 'Manage Users'
+              : role == 'teacher'
+                ? 'Resources'
+              : 'Materials',
+            materialsLabel: role == 'parent'
+              ? 'Feedback'
+              : role == 'admin'
+                ? 'Resources'
+              : role == 'teacher'
+                ? 'Quizzes'
+              : 'Play Quiz',
+            thirdLabel: role == 'parent' ? 'Progress' : null,
+            onLearningPressed: role == 'admin'
                 ? () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => LearningResourcesScreen(
-                          user: user,
-                          canManage: false,
-                        ),
+                    await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => _DashboardSectionRoute(
+                        selectedIndex: 2,
+                        child: const AdminUserManagementScreen(),
+                        user: user,
+                        firebaseReady: firebaseReady,
+                        role: role,
                       ),
-                    );
+                    ));
+                  }
+                : role == 'parent'
+                ? () async {
+                    await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => _DashboardSectionRoute(
+                        selectedIndex: 1,
+                        child: MessagesScreen(user: user, role: role),
+                        user: user,
+                        firebaseReady: firebaseReady,
+                        role: role,
+                      ),
+                    ));
+                  }
+                : role == 'admin' || role == 'student' || role == 'teacher'
+                ? () async {
+                    await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => _DashboardSectionRoute(
+                        selectedIndex: 2,
+                        child: role == 'teacher'
+                            ? LearningResourcesScreen(
+                                user: user,
+                                canManage: true,
+                                canDelete: true,
+                                canUpload: true,
+                              )
+                            : role == 'admin'
+                                ? LearningResourcesScreen(
+                                    user: user,
+                                    canManage: false,
+                                    canDelete: true,
+                                  )
+                            : LearningResourcesScreen(
+                                user: user,
+                                canManage: false,
+                              ),
+                        user: user,
+                        firebaseReady: firebaseReady,
+                        role: role,
+                      ),
+                    ));
                   }
                 : null,
-            onSchedulePressed: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const ScheduleAvailabilityScreen(),
+            onMaterialsPressed: role == 'admin'
+                ? () async {
+                    await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => _DashboardSectionRoute(
+                        selectedIndex: 3,
+                        child: LearningResourcesScreen(
+                          user: user,
+                          canManage: false,
+                          canDelete: true,
+                        ),
+                        user: user,
+                        firebaseReady: firebaseReady,
+                        role: role,
+                      ),
+                    ));
+                  }
+                : role == 'parent'
+                ? () async {
+                    await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => _DashboardSectionRoute(
+                        selectedIndex: 2,
+                        child: FeedbackSubmissionScreen(user: user, role: role),
+                        user: user,
+                        firebaseReady: firebaseReady,
+                        role: role,
+                      ),
+                    ));
+                  }
+                : role == 'student' || role == 'teacher'
+                ? () async {
+                    await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => _DashboardSectionRoute(
+                        selectedIndex: 3,
+                        child: role == 'teacher'
+                          ? QuizManagementScreen(user: user)
+                          : QuizPlayScreen(user: user),
+                        user: user,
+                        firebaseReady: firebaseReady,
+                        role: role,
+                      ),
+                    ));
+                  }
+                : null,
+            onSchedulePressed: role == 'parent'
+              ? null
+              : () async {
+              await Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => _DashboardSectionRoute(
+                  selectedIndex: 1,
+                  child: const ScheduleAvailabilityScreen(),
+                  user: user,
+                  firebaseReady: firebaseReady,
+                  role: role,
                 ),
-              );
+              ));
             },
-            onProfilePressed: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      ProfileScreen(user: user, firebaseReady: firebaseReady),
-                ),
-              );
-            },
+            onThirdPressed: role == 'parent'
+                ? () async {
+                    await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => _DashboardSectionRoute(
+                        selectedIndex: 3,
+                        child: ProgressTrackingScreen(user: user, role: role),
+                        user: user,
+                        firebaseReady: firebaseReady,
+                        role: role,
+                      ),
+                    ));
+                  }
+                : null,
           ),
         );
       },
@@ -165,16 +328,6 @@ class RoleHomeScreen extends StatelessWidget {
       case 'admin':
         return [
           _FeatureCard(
-            title: 'Manage Users',
-            subtitle: 'Create, update roles, and deactivate accounts.',
-            icon: Icons.supervisor_account_outlined,
-          ),
-          _FeatureCard(
-            title: 'Schedule Availability',
-            subtitle: 'Organize learning slots and avoid conflicts.',
-            icon: Icons.calendar_month_outlined,
-          ),
-          _FeatureCard(
             title: 'Learning Materials',
             subtitle: 'Review and delete outdated modules.',
             icon: Icons.menu_book_outlined,
@@ -189,11 +342,6 @@ class RoleHomeScreen extends StatelessWidget {
                 ),
               );
             },
-          ),
-          _FeatureCard(
-            title: 'Payment Notifications',
-            subtitle: 'Receive parent payment updates and status alerts.',
-            icon: Icons.notifications_active_outlined,
           ),
         ];
       case 'teacher':
@@ -305,29 +453,9 @@ class RoleHomeScreen extends StatelessWidget {
               );
             },
           ),
-          _FeatureCard(
-            title: 'Payments',
-            subtitle: 'Make payments and view receipt history.',
-            icon: Icons.payments_outlined,
-          ),
-          _FeatureCard(
-            title: 'Notifications',
-            subtitle: 'Receive reminders and important school updates.',
-            icon: Icons.notifications_none_outlined,
-          ),
         ];
       case 'student':
         return [
-          _FeatureCard(
-            title: 'Play Quiz',
-            subtitle: 'Attempt quizzes to test your understanding.',
-            icon: Icons.sports_esports_outlined,
-            onTap: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => QuizPlayScreen(user: user)),
-              );
-            },
-          ),
           _FeatureCard(
             title: 'Learning Materials',
             subtitle: 'Open resources for lessons and revision.',
@@ -393,24 +521,346 @@ class RoleHomeScreen extends StatelessWidget {
     }
   }
 
-  String _toTitle(String role) {
-    if (role.isEmpty) {
-      return role;
+  String _dashboardTitle(String role) {
+    switch (role) {
+      case 'admin':
+        return 'School overview';
+      case 'teacher':
+        return 'My classroom';
+      case 'parent':
+        return 'Family overview';
+      default:
+        return 'My learning';
     }
-    return '${role[0].toUpperCase()}${role.substring(1)}';
+  }
+
+  String _nextStepsTitle(String role) {
+    switch (role) {
+      case 'admin':
+        return 'School tasks';
+      case 'teacher':
+        return 'Today\'s teaching tools';
+      case 'parent':
+        return 'Your child\'s updates';
+      default:
+        return 'Keep learning';
+    }
+  }
+}
+
+class _HomeAnalysis extends StatelessWidget {
+  const _HomeAnalysis({required this.user, required this.role});
+
+  final User user;
+  final String role;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = user.email?.trim().toLowerCase() ?? '';
+    late final Stream<QuerySnapshot<Map<String, dynamic>>> firstStream;
+    late final Stream<QuerySnapshot<Map<String, dynamic>>> secondStream;
+    late final String firstLabel;
+    late final String secondLabel;
+    late final IconData firstIcon;
+    late final IconData secondIcon;
+
+    switch (role) {
+      case 'admin':
+        firstStream = FirebaseFirestore.instance.collection('users').snapshots();
+        secondStream = FirebaseFirestore.instance
+            .collection('schedules')
+            .snapshots();
+        firstLabel = 'Total users';
+        secondLabel = 'Schedule slots';
+        firstIcon = Icons.people_outline;
+        secondIcon = Icons.calendar_today_outlined;
+        break;
+      case 'teacher':
+        firstStream = FirebaseFirestore.instance
+            .collection('attempts')
+            .where('teacherId', isEqualTo: user.uid)
+            .snapshots();
+        secondStream = FirebaseFirestore.instance
+            .collection('feedback')
+            .where('teacherId', isEqualTo: user.uid)
+            .snapshots();
+        firstLabel = 'Quiz attempts';
+        secondLabel = 'Feedback received';
+        firstIcon = Icons.assignment_turned_in_outlined;
+        secondIcon = Icons.forum_outlined;
+        break;
+      case 'student':
+        firstStream = FirebaseFirestore.instance
+            .collection('attempts')
+            .where('studentId', isEqualTo: user.uid)
+            .snapshots();
+        secondStream = FirebaseFirestore.instance
+            .collection('schedules')
+            .snapshots();
+        firstLabel = 'Quizzes completed';
+        secondLabel = 'Available sessions';
+        firstIcon = Icons.school_outlined;
+        secondIcon = Icons.event_available_outlined;
+        break;
+      default:
+        firstStream = FirebaseFirestore.instance
+            .collection('messages')
+            .where('recipientEmail', isEqualTo: email)
+            .snapshots();
+        secondStream = FirebaseFirestore.instance
+            .collection('schedules')
+            .snapshots();
+        firstLabel = 'New messages';
+        secondLabel = 'Schedule slots';
+        firstIcon = Icons.markunread_outlined;
+        secondIcon = Icons.calendar_today_outlined;
+    }
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: firstStream,
+      builder: (context, firstSnapshot) {
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: secondStream,
+          builder: (context, secondSnapshot) {
+            final loading = firstSnapshot.connectionState == ConnectionState.waiting ||
+                secondSnapshot.connectionState == ConnectionState.waiting;
+            final hasError = firstSnapshot.hasError || secondSnapshot.hasError;
+            final firstDocs = firstSnapshot.data?.docs ?? const [];
+            final secondDocs = secondSnapshot.data?.docs ?? const [];
+            final firstValue = role == 'admin'
+                ? firstDocs.where((doc) => doc.data()['status'] != 'inactive').length
+                : firstDocs.length;
+            final secondValue = secondDocs
+                .where((doc) => doc.data()['active'] != false)
+                .length;
+
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('At a glance', style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasError
+                          ? 'Some summary data is unavailable right now.'
+                          : loading
+                              ? 'Loading your latest activity...'
+                              : role == 'parent'
+                                  ? 'Keep up with school updates and your schedule.'
+                                  : 'Your most useful numbers for today.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 14),
+                    if (loading)
+                      const LinearProgressIndicator(minHeight: 4)
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _HomeMetric(
+                              label: firstLabel,
+                              value: hasError ? '0' : '$firstValue',
+                              icon: firstIcon,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _HomeMetric(
+                              label: secondLabel,
+                              value: hasError ? '0' : '$secondValue',
+                              icon: secondIcon,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _HomeMetric extends StatelessWidget {
+  const _HomeMetric({required this.label, required this.value, required this.icon});
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F9FF),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: const Color(0xFF0369A1)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF102A43),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardSectionRoute extends StatelessWidget {
+  const _DashboardSectionRoute({
+    required this.child,
+    required this.selectedIndex,
+    required this.user,
+    required this.firebaseReady,
+    required this.role,
+  });
+
+  final Widget child;
+  final int selectedIndex;
+  final User user;
+  final bool firebaseReady;
+  final String role;
+
+  void _replaceWith(BuildContext context, Widget page, int index) {
+    if (index == selectedIndex) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => _DashboardSectionRoute(
+          child: page,
+          selectedIndex: index,
+          user: user,
+          firebaseReady: firebaseReady,
+          role: role,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: child,
+      bottomNavigationBar: _DashboardBottomNav(
+        selectedIndex: selectedIndex,
+        learningLabel: role == 'parent'
+          ? 'Messages'
+          : role == 'admin'
+            ? 'Manage Users'
+          : role == 'teacher'
+            ? 'Resources'
+            : 'Materials',
+        materialsLabel: role == 'parent'
+          ? 'Feedback'
+          : role == 'admin'
+            ? 'Resources'
+          : role == 'teacher'
+            ? 'Quizzes'
+            : 'Play Quiz',
+        thirdLabel: role == 'parent' ? 'Progress' : null,
+        onHomePressed: () => Navigator.of(context).pop(),
+        onLearningPressed: role == 'admin'
+          ? () => _replaceWith(context, const AdminUserManagementScreen(), 2)
+          : role == 'parent'
+          ? () => _replaceWith(context, MessagesScreen(user: user, role: role), 1)
+            : role == 'admin' || role == 'student' || role == 'teacher'
+            ? () => _replaceWith(
+                context,
+                role == 'teacher'
+                    ? LearningResourcesScreen(
+                        user: user,
+                        canManage: true,
+                        canDelete: true,
+                        canUpload: true,
+                      )
+                    : role == 'admin'
+                        ? LearningResourcesScreen(
+                            user: user,
+                            canManage: false,
+                            canDelete: true,
+                          )
+                        : LearningResourcesScreen(user: user, canManage: false),
+                2,
+              )
+            : null,
+        onMaterialsPressed: role == 'admin'
+          ? () => _replaceWith(
+              context,
+              LearningResourcesScreen(
+                user: user,
+                canManage: false,
+                canDelete: true,
+              ),
+              3,
+            )
+          : role == 'parent'
+          ? () => _replaceWith(context, FeedbackSubmissionScreen(user: user, role: role), 2)
+          : role == 'student' || role == 'teacher'
+            ? () => _replaceWith(
+                context,
+                role == 'teacher'
+                    ? QuizManagementScreen(user: user)
+                    : QuizPlayScreen(user: user),
+                3,
+              )
+            : null,
+        onSchedulePressed: role == 'parent'
+            ? null
+            : () => _replaceWith(
+                context,
+                const ScheduleAvailabilityScreen(),
+                1,
+              ),
+        onThirdPressed: role == 'parent'
+            ? () => _replaceWith(context, ProgressTrackingScreen(user: user, role: role), 3)
+            : null,
+      ),
+    );
   }
 }
 
 class _DashboardBottomNav extends StatelessWidget {
   const _DashboardBottomNav({
+    required this.selectedIndex,
+    required this.learningLabel,
+    required this.materialsLabel,
+    required this.thirdLabel,
+    required this.onHomePressed,
+    required this.onLearningPressed,
     required this.onMaterialsPressed,
     required this.onSchedulePressed,
-    required this.onProfilePressed,
+    required this.onThirdPressed,
   });
 
+  final int selectedIndex;
+  final String learningLabel;
+  final String materialsLabel;
+  final String? thirdLabel;
+  final VoidCallback onHomePressed;
+  final VoidCallback? onLearningPressed;
   final VoidCallback? onMaterialsPressed;
-  final VoidCallback onSchedulePressed;
-  final VoidCallback onProfilePressed;
+  final VoidCallback? onSchedulePressed;
+  final VoidCallback? onThirdPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -436,35 +886,46 @@ class _DashboardBottomNav extends StatelessWidget {
               child: _BottomNavItem(
                 label: 'Home',
                 icon: Icons.home_rounded,
-                selected: true,
-                onTap: () {},
+                selected: selectedIndex == 0,
+                onTap: onHomePressed,
               ),
             ),
-            Expanded(
-              child: _BottomNavItem(
-                label: 'Hours',
-                icon: Icons.calendar_month_rounded,
-                selected: false,
-                onTap: onSchedulePressed,
+            if (onSchedulePressed != null)
+              Expanded(
+                child: _BottomNavItem(
+                  label: 'Hours',
+                  icon: Icons.calendar_month_rounded,
+                  selected: selectedIndex == 1,
+                  onTap: onSchedulePressed!,
+                ),
               ),
-            ),
+            if (onLearningPressed != null)
+              Expanded(
+                child: _BottomNavItem(
+                  label: learningLabel,
+                  icon: Icons.menu_book_rounded,
+                  selected: selectedIndex == 2,
+                  onTap: onLearningPressed!,
+                ),
+              ),
             if (onMaterialsPressed != null)
               Expanded(
                 child: _BottomNavItem(
-                  label: 'Materials',
-                  icon: Icons.menu_book_rounded,
-                  selected: false,
+                  label: materialsLabel,
+                  icon: Icons.sports_esports_rounded,
+                  selected: selectedIndex == (thirdLabel == null ? 3 : 2),
                   onTap: onMaterialsPressed!,
                 ),
               ),
-            Expanded(
-              child: _BottomNavItem(
-                label: 'Profile',
-                icon: Icons.person_outline_rounded,
-                selected: false,
-                onTap: onProfilePressed,
+            if (onThirdPressed != null)
+              Expanded(
+                child: _BottomNavItem(
+                  label: thirdLabel ?? 'More',
+                  icon: Icons.trending_up_rounded,
+                  selected: selectedIndex == 3,
+                  onTap: onThirdPressed!,
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -563,7 +1024,7 @@ class _WelcomeCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Welcome ${displayName?.isNotEmpty == true ? displayName : (email ?? 'User')}',
+            'Good morning, ${displayName?.isNotEmpty == true ? displayName : (email ?? 'User')}',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 20,
@@ -622,10 +1083,12 @@ class ScheduleAvailabilitySummary extends StatelessWidget {
   const ScheduleAvailabilitySummary({
     super.key,
     required this.isAdmin,
+    this.isStudent = false,
     required this.onManagePressed,
   });
 
   final bool isAdmin;
+  final bool isStudent;
   final VoidCallback onManagePressed;
 
   @override
@@ -661,12 +1124,12 @@ class ScheduleAvailabilitySummary extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Teaching Hours',
+                            isStudent ? 'Your timetable' : 'Teaching Hours',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -674,7 +1137,9 @@ class ScheduleAvailabilitySummary extends StatelessWidget {
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Current availability shared with students and staff.',
+                            isStudent
+                                ? 'Your published class schedule for the week.'
+                                : 'Current availability shared with students and staff.',
                           ),
                         ],
                       ),
@@ -697,7 +1162,9 @@ class ScheduleAvailabilitySummary extends StatelessWidget {
                   )
                 else if (slots.isEmpty)
                   Text(
-                    isAdmin
+                    isStudent
+                        ? 'No timetable has been published yet.'
+                        : isAdmin
                         ? 'No availability slots configured yet. Add teaching hours for the week.'
                         : 'No teaching hours have been published yet.',
                     style: TextStyle(color: Colors.grey.shade700),

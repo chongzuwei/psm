@@ -14,7 +14,7 @@ void main() {
     // Build our app and trigger a frame.
     await tester.pumpWidget(const PsmApp(firebaseReady: false));
 
-    expect(find.text('PSM Auth'), findsOneWidget);
+    expect(find.text('Kindergarten Teaching System'), findsOneWidget);
     expect(find.text('Sign in'), findsWidgets);
   });
 }

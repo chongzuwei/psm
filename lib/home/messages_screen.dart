@@ -20,6 +20,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   final _attachmentController = TextEditingController();
   bool _sending = false;
   String? _selectedRecipient;
+  String? _selectedRecipientName;
   String? _selectedSubject;
 
   @override
@@ -219,6 +220,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         if (!mounted || _selectedRecipient != null) return;
                         setState(() {
                           _selectedRecipient = firstEmail;
+                          _selectedRecipientName = _userDisplayName(firstData, firstEmail);
                           _selectedSubject = 'Academic message';
                           _recipientController.text = firstEmail;
                         });
@@ -232,8 +234,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         users: users,
                         currentUserEmail: email,
                         selectedRecipient: _selectedRecipient,
-                        onSelected: (recipient, subject) => setState(() {
+                        onSelected: (recipient, subject, name) => setState(() {
                           _selectedRecipient = recipient;
+                          _selectedRecipientName = name;
                           _selectedSubject = subject;
                           _recipientController.text = recipient;
                           _subjectController.text = subject;
@@ -244,6 +247,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                             .where((doc) => _conversationMatches(doc))
                             .toList(),
                         recipient: _selectedRecipient,
+                        recipientName: _selectedRecipientName,
                         subject: _selectedSubject,
                         messageController: _messageController,
                         attachmentController: _attachmentController,
@@ -286,6 +290,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
             _selectedRecipient ||
         (data['recipientEmail'] as String?)?.toLowerCase() ==
             _selectedRecipient;
+  }
+
+  String _userDisplayName(Map<String, dynamic> data, String fallback) {
+    final displayName = (data['displayName'] as String?)?.trim();
+    if (displayName?.isNotEmpty == true) return displayName!;
+    final username = (data['username'] as String?)?.trim();
+    if (username?.isNotEmpty == true) return username!;
+    return fallback;
   }
 
   String _conversationId(String? senderEmail, String recipientEmail) {
@@ -360,7 +372,7 @@ class _ConversationRail extends StatefulWidget {
   final List<QueryDocumentSnapshot<Map<String, dynamic>>> users;
   final String currentUserEmail;
   final String? selectedRecipient;
-  final void Function(String recipient, String subject) onSelected;
+  final void Function(String recipient, String subject, String name) onSelected;
 
   @override
   State<_ConversationRail> createState() => _ConversationRailState();
@@ -398,7 +410,9 @@ class _ConversationRailState extends State<_ConversationRail> {
     }
     final visibleContacts = contacts.entries.where((entry) {
       final data = entry.value.data();
-      final displayName = (data['displayName'] as String?)?.toLowerCase() ?? '';
+        final displayName = (data['displayName'] as String?)?.toLowerCase() ??
+          (data['username'] as String?)?.toLowerCase() ??
+          '';
       return _search.isEmpty ||
           entry.key.contains(_search) ||
           displayName.contains(_search);
@@ -451,10 +465,13 @@ class _ConversationRailState extends State<_ConversationRail> {
                     children: visibleContacts.map((entry) {
                       final data = entry.value.data();
                       final isUser = data['email'] != null;
-                      final displayName = data['displayName'] as String?;
+                        final displayName = (data['displayName'] as String?)?.trim();
+                        final username = (data['username'] as String?)?.trim();
                       final title = isUser && displayName?.isNotEmpty == true
                           ? displayName!
-                          : entry.key;
+                          : isUser && username?.isNotEmpty == true
+                            ? username!
+                            : entry.key;
                       final subject = isUser
                           ? entry.key
                           : data['subject'] as String? ?? 'No subject';
@@ -477,7 +494,7 @@ class _ConversationRailState extends State<_ConversationRail> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        onTap: () => widget.onSelected(entry.key, subject),
+                        onTap: () => widget.onSelected(entry.key, subject, title),
                       );
                     }).toList(),
                   ),
@@ -492,6 +509,7 @@ class _ChatPanel extends StatelessWidget {
   const _ChatPanel({
     required this.messages,
     required this.recipient,
+    required this.recipientName,
     required this.subject,
     required this.messageController,
     required this.attachmentController,
@@ -507,6 +525,7 @@ class _ChatPanel extends StatelessWidget {
 
   final List<QueryDocumentSnapshot<Map<String, dynamic>>> messages;
   final String? recipient;
+  final String? recipientName;
   final String? subject;
   final TextEditingController messageController;
   final TextEditingController attachmentController;
@@ -546,7 +565,11 @@ class _ChatPanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        hasConversation ? recipient! : 'New conversation',
+                        hasConversation
+                          ? (recipientName?.isNotEmpty == true
+                            ? recipientName!
+                            : recipient!)
+                          : 'New conversation',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       Text(

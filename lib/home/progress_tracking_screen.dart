@@ -27,7 +27,7 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen> {
         .snapshots();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Progress Tracking')),
+      appBar: AppBar(title: const Text('Progress')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: students,
         builder: (context, studentsSnapshot) {
@@ -71,13 +71,25 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen> {
                     .snapshots();
 
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
+              Text(
+                widget.role == 'teacher'
+                    ? 'Student progress'
+                    : 'Your child\'s progress',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'See learning activity and quiz performance at a glance.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: selectedId,
                 decoration: InputDecoration(
-                  labelText: widget.role == 'teacher' ? 'Student' : 'Child',
-                  border: OutlineInputBorder(),
+                  labelText: widget.role == 'teacher' ? 'Choose student' : 'Choose child',
+                  prefixIcon: const Icon(Icons.person_outline),
                 ),
                 items: studentDocs.map((student) {
                   final data = student.data();
@@ -91,11 +103,10 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen> {
                 onChanged: (value) => setState(() => _studentId = value),
               ),
               const SizedBox(height: 16),
-              Text(
-                '${studentData['displayName'] as String? ?? studentData['email'] as String? ?? 'Child'} performance',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              _ProgressStudentHeader(
+                name: studentData['displayName'] as String? ??
+                    studentData['email'] as String? ??
+                    'Child',
               ),
               const SizedBox(height: 12),
               StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -157,6 +168,8 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen> {
                             : '${latest.toStringAsFixed(0)}%',
                         icon: Icons.trending_up_outlined,
                       ),
+                      const SizedBox(height: 16),
+                      _ActivityChart(scores: scores),
                       const SizedBox(height: 20),
                       Text(
                         'Performance history',
@@ -210,6 +223,106 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen> {
   static String _dateLabel(DateTime date) => date.millisecondsSinceEpoch == 0
       ? 'Date unavailable'
       : '${date.day}/${date.month}/${date.year}';
+}
+
+class _ProgressStudentHeader extends StatelessWidget {
+  const _ProgressStudentHeader({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF4F46E5), Color(0xFF2563EB)],
+        ),
+      ),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 24,
+            backgroundColor: Color(0xFFE0E7FF),
+            foregroundColor: Color(0xFF3730A3),
+            child: Icon(Icons.school_outlined),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Learning overview', style: TextStyle(color: Color(0xFFDBEAFE))),
+                const SizedBox(height: 3),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityChart extends StatelessWidget {
+  const _ActivityChart({required this.scores});
+
+  final List<double> scores;
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = scores.reversed.take(7).toList().reversed.toList();
+    final bars = recent.isEmpty ? List<double>.filled(7, 0) : recent;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Activity', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              recent.isEmpty ? 'No quiz activity yet.' : 'Recent quiz scores',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 94,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: bars.asMap().entries.map((entry) {
+                  final active = entry.value > 0;
+                  final height = active ? 18 + (entry.value.clamp(0, 100) * 0.58) : 8.0;
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Container(
+                        width: 18,
+                        height: height,
+                        decoration: BoxDecoration(
+                          color: active ? const Color(0xFF4F46E5) : const Color(0xFFE2E8F0),
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text('${entry.key + 1}', style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ProgressMetric extends StatelessWidget {

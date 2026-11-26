@@ -17,10 +17,64 @@ class FeedbackSubmissionScreen extends StatefulWidget {
       _FeedbackSubmissionScreenState();
 }
 
+class _FeedbackMoodPicker extends StatelessWidget {
+  const _FeedbackMoodPicker({required this.rating, required this.onChanged});
+
+  final int rating;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const moods = [
+      (Icons.sentiment_very_dissatisfied, 'Very difficult', Color(0xFFF97316)),
+      (Icons.sentiment_dissatisfied, 'Needs improvement', Color(0xFF93C5FD)),
+      (Icons.sentiment_neutral, 'Okay', Color(0xFFBFDBFE)),
+      (Icons.sentiment_satisfied, 'Good', Color(0xFF93C5FD)),
+      (Icons.sentiment_very_satisfied, 'Excellent', Color(0xFF60A5FA)),
+    ];
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: moods.asMap().entries.map((entry) {
+        final value = entry.key + 1;
+        final selected = value == rating;
+        final mood = entry.value;
+        return Semantics(
+          button: true,
+          selected: selected,
+          label: mood.$2,
+          child: InkWell(
+            onTap: () => onChanged(value),
+            borderRadius: BorderRadius.circular(32),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? const Color(0xFFFF7A18) : mood.$3,
+                border: Border.all(
+                  color: selected ? const Color(0xFFE85D04) : Colors.white,
+                  width: selected ? 3 : 2,
+                ),
+              ),
+              child: Icon(
+                mood.$1,
+                color: selected ? Colors.white : const Color(0xFF1E3A5F),
+                size: 27,
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
 class _FeedbackSubmissionScreenState extends State<FeedbackSubmissionScreen> {
   final _formKey = GlobalKey<FormState>();
   final _commentController = TextEditingController();
   String? _teacherId;
+  String? _selectedTopic;
   int _rating = 0;
   bool _saving = false;
 
@@ -50,7 +104,10 @@ class _FeedbackSubmissionScreenState extends State<FeedbackSubmissionScreen> {
       });
       if (!mounted) return;
       _commentController.clear();
-      setState(() => _rating = 0);
+      setState(() {
+        _rating = 0;
+        _selectedTopic = null;
+      });
       _showMessage('Feedback submitted to the teacher.');
     } on FirebaseException catch (error) {
       if (mounted) _showMessage('Could not submit feedback (${error.code}).');
@@ -73,7 +130,7 @@ class _FeedbackSubmissionScreenState extends State<FeedbackSubmissionScreen> {
         .snapshots();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Write Feedback')),
+      appBar: AppBar(title: const Text('Feedback')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: teachers,
         builder: (context, snapshot) {
@@ -94,21 +151,19 @@ class _FeedbackSubmissionScreenState extends State<FeedbackSubmissionScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  'Help your teacher improve lessons',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  'Tell us what can be improved?',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Your feedback will be visible to the selected teacher.',
-                ),
-                const SizedBox(height: 20),
+                const Text('Your feedback helps teachers make lessons better.'),
+                const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: _teacherId,
                   decoration: const InputDecoration(
-                    labelText: 'Teacher',
-                    border: OutlineInputBorder(),
+                    labelText: 'Teacher to review',
+                    prefixIcon: Icon(Icons.person_outline),
                   ),
                   items: teacherDocs.map((document) {
                     final data = document.data();
@@ -123,51 +178,62 @@ class _FeedbackSubmissionScreenState extends State<FeedbackSubmissionScreen> {
                   validator: (value) =>
                       value == null ? 'Select a teacher' : null,
                 ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Lesson rating',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                const SizedBox(height: 24),
+                Text(
+                  'How was your experience?',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: List.generate(5, (index) {
-                    final value = index + 1;
-                    return IconButton(
-                      tooltip: '$value star${value == 1 ? '' : 's'}',
-                      onPressed: () => setState(() => _rating = value),
-                      icon: Icon(
-                        value <= _rating ? Icons.star : Icons.star_border,
-                        color: const Color(0xFFD97706),
-                        size: 34,
-                      ),
-                    );
-                  }),
+                _FeedbackMoodPicker(
+                  rating: _rating,
+                  onChanged: (value) => setState(() => _rating = value),
                 ),
                 if (_rating == 0)
                   const Text(
-                    'Select a rating from 1 to 5.',
+                    'Choose one to continue.',
                     style: TextStyle(color: Colors.red),
                   ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 20),
+                Text(
+                  'What should we know?',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    'Lesson pace',
+                    'Clear explanations',
+                    'Activities',
+                    'Learning materials',
+                    'Other',
+                  ].map((topic) => ChoiceChip(
+                    label: Text(topic),
+                    selected: _selectedTopic == topic,
+                    onSelected: (_) => setState(() => _selectedTopic = topic),
+                  )).toList(),
+                ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _commentController,
-                  minLines: 5,
-                  maxLines: 8,
+                  minLines: 4,
+                  maxLines: 6,
                   decoration: const InputDecoration(
-                    labelText: 'Your feedback',
-                    hintText: 'What helped you learn? What could improve?',
-                    border: OutlineInputBorder(),
+                    hintText: 'Other suggestions...',
                     alignLabelWithHint: true,
                   ),
                   validator: (value) => value?.trim().isEmpty == true
                       ? 'Write some feedback'
                       : null,
                 ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
                   onPressed: _saving ? null : _submit,
-                  icon: const Icon(Icons.send_outlined),
-                  label: Text(_saving ? 'Submitting...' : 'Submit feedback'),
+                  child: Text(_saving ? 'Submitting...' : 'Submit'),
+                  ),
                 ),
               ],
             ),

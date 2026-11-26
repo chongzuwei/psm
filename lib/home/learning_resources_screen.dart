@@ -22,12 +22,15 @@ class LearningResourcesScreen extends StatefulWidget {
 }
 
 class _LearningResourcesScreenState extends State<LearningResourcesScreen> {
+  final _searchController = TextEditingController();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _resourceUrlController = TextEditingController();
+  String _sort = 'Newest';
 
   @override
   void dispose() {
+    _searchController.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
     _resourceUrlController.dispose();
@@ -113,7 +116,7 @@ class _LearningResourcesScreenState extends State<LearningResourcesScreen> {
         .snapshots();
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.canUpload ? 'Manage Resources' : 'Learning Materials')),
+      appBar: AppBar(title: Text(widget.canUpload ? 'My courses' : 'Learning courses')),
       floatingActionButton: widget.canUpload
           ? FloatingActionButton.extended(
               onPressed: _showUploadSheet,
@@ -130,32 +133,80 @@ class _LearningResourcesScreenState extends State<LearningResourcesScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
-          final documents = snapshot.data?.docs ?? const [];
+          final query = _searchController.text.trim().toLowerCase();
+          final documents = [...?snapshot.data?.docs]
+            .where((document) {
+              if (query.isEmpty) return true;
+              final data = document.data();
+              final title = (data['title'] as String? ?? '').toLowerCase();
+              final description = (data['description'] as String? ?? '').toLowerCase();
+              return title.contains(query) || description.contains(query);
+            })
+            .toList();
+          if (_sort == 'A-Z') {
+            documents.sort((a, b) => _resourceTitle(a.data()).compareTo(_resourceTitle(b.data())));
+          }
           if (documents.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text('No learning resources have been uploaded yet.', textAlign: TextAlign.center),
-              ),
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              children: [
+                _CourseToolbar(
+                  controller: _searchController,
+                  sort: _sort,
+                  onSearchChanged: (_) => setState(() {}),
+                  onSortChanged: (value) => setState(() => _sort = value),
+                ),
+                const SizedBox(height: 48),
+                const Icon(Icons.menu_book_outlined, size: 48, color: Color(0xFF94A3B8)),
+                const SizedBox(height: 12),
+                Center(child: Text(query.isEmpty ? 'No courses available yet.' : 'No courses match your search.')),
+              ],
             );
           }
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            itemCount: documents.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) => _ResourceTile(
-              data: documents[index].data(),
-              canEdit: widget.canManage,
-              canDelete: widget.canDelete,
-              onOpen: () => _openResource(documents[index].data()['downloadUrl'] as String?),
-              onEdit: () => _editResource(documents[index]),
-              onDelete: () => _deleteResource(documents[index]),
-            ),
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+            children: [
+              _CourseToolbar(
+                controller: _searchController,
+                sort: _sort,
+                onSearchChanged: (_) => setState(() {}),
+                onSortChanged: (value) => setState(() => _sort = value),
+              ),
+              const SizedBox(height: 16),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = constraints.maxWidth >= 900 ? 3 : constraints.maxWidth >= 560 ? 2 : 1;
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: documents.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 16,
+                      mainAxisExtent: 330,
+                    ),
+                    itemBuilder: (context, index) => _ResourceCard(
+                      data: documents[index].data(),
+                      index: index,
+                      canEdit: widget.canManage,
+                      canDelete: widget.canDelete,
+                      onOpen: () => _openResource(documents[index].data()['downloadUrl'] as String?),
+                      onEdit: () => _editResource(documents[index]),
+                      onDelete: () => _deleteResource(documents[index]),
+                    ),
+                  );
+                },
+              ),
+            ],
           );
         },
       ),
     );
   }
+
+  String _resourceTitle(Map<String, dynamic> data) =>
+      (data['title'] as String? ?? data['fileName'] as String? ?? 'Untitled resource').toLowerCase();
 
   Future<void> _editResource(QueryDocumentSnapshot<Map<String, dynamic>> document) async {
     final data = document.data();
@@ -276,9 +327,64 @@ class _LearningResourcesScreenState extends State<LearningResourcesScreen> {
   }
 }
 
-class _ResourceTile extends StatelessWidget {
-  const _ResourceTile({
+class _CourseToolbar extends StatelessWidget {
+  const _CourseToolbar({
+    required this.controller,
+    required this.sort,
+    required this.onSearchChanged,
+    required this.onSortChanged,
+  });
+
+  final TextEditingController controller;
+  final String sort;
+  final ValueChanged<String> onSearchChanged;
+  final ValueChanged<String> onSortChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: constraints.maxWidth >= 560 ? 320 : constraints.maxWidth,
+            child: TextField(
+              controller: controller,
+              onChanged: onSearchChanged,
+              decoration: const InputDecoration(
+                hintText: 'Search courses',
+                prefixIcon: Icon(Icons.search),
+                suffixIcon: Icon(Icons.tune_outlined),
+              ),
+            ),
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: sort,
+            isDense: true,
+            decoration: const InputDecoration(
+              labelText: 'Sort',
+              contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            ),
+            items: const [
+              DropdownMenuItem(value: 'Newest', child: Text('Newest')),
+              DropdownMenuItem(value: 'A-Z', child: Text('A-Z')),
+            ],
+            onChanged: (value) {
+              if (value != null) onSortChanged(value);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResourceCard extends StatelessWidget {
+  const _ResourceCard({
     required this.data,
+    required this.index,
     required this.canEdit,
     required this.canDelete,
     required this.onOpen,
@@ -287,6 +393,7 @@ class _ResourceTile extends StatelessWidget {
   });
 
   final Map<String, dynamic> data;
+  final int index;
   final bool canEdit;
   final bool canDelete;
   final VoidCallback onOpen;
@@ -295,29 +402,94 @@ class _ResourceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final extension = (data['fileExtension'] as String?)?.toUpperCase();
+    final title = data['title'] as String? ?? data['fileName'] as String? ?? 'Untitled course';
+    final description = data['description'] as String? ?? 'Learning material';
+    final palette = [
+      const Color(0xFF0F4C81),
+      const Color(0xFF0F766E),
+      const Color(0xFF7C3AED),
+      const Color(0xFFB45309),
+    ];
+    final coverColor = palette[index % palette.length];
     return Card(
       elevation: 0,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: const Color(0xFFE0E7FF),
-          child: Text(extension?.isNotEmpty == true ? extension! : 'FILE', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
-        ),
-        title: Text(data['title'] as String? ?? data['fileName'] as String? ?? 'Untitled resource'),
-        subtitle: Text(data['description'] as String? ?? data['fileName'] as String? ?? 'Learning material'),
-        onTap: onOpen,
-        trailing: (canEdit || canDelete)
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 126,
+            color: coverColor,
+            padding: const EdgeInsets.all(16),
+            child: Stack(
+              children: [
+                const Align(
+                  alignment: Alignment.center,
+                  child: Icon(Icons.menu_book_rounded, size: 54, color: Colors.white70),
+                ),
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text('COURSE', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+                if (canEdit || canDelete)
+                  Align(
+                    alignment: Alignment.topRight,
+                    child: PopupMenuButton<String>(
+                      color: Colors.white,
+                      iconColor: Colors.white,
+                      onSelected: (value) {
+                        if (value == 'edit') onEdit();
+                        if (value == 'delete') onDelete();
+                      },
+                      itemBuilder: (_) => [
+                        if (canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit course')),
+                        if (canDelete) const PopupMenuItem(value: 'delete', child: Text('Delete course')),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (canEdit)
-                    IconButton(tooltip: 'Edit resource', onPressed: onEdit, icon: const Icon(Icons.edit_outlined)),
-                  if (canDelete)
-                    IconButton(tooltip: 'Delete resource', onPressed: onDelete, icon: const Icon(Icons.delete_outline)),
+                  Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  Text(description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      const Icon(Icons.link_outlined, size: 16, color: Color(0xFF627D98)),
+                      const SizedBox(width: 5),
+                      Text('External learning resource', style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
                 ],
-              )
-            : const Icon(Icons.open_in_new),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onOpen,
+                icon: const Icon(Icons.arrow_forward, size: 18),
+                label: const Text('Open course'),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

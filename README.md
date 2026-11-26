@@ -12,7 +12,8 @@ admin@psm.com admin123
 - A smoke test that verifies the auth screen renders.
 
 ## Run it
-
+Settings → About phone-》版本info-》版本号 ckick 7 times
+other setting ->developer option->usb 调试
 ```bash
 flutter pub get
 flutter run --dart-define="GEMINI_API_KEY="

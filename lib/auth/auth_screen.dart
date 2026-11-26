@@ -333,18 +333,14 @@ class _Header extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Text(
-                  'Kindergarten Teaching System',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
-                ),
-              ],
+            const Text(
+              'Kindergarten Teaching System',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                height: 1.1,
+              ),
             ),
           ],
         ),
@@ -684,13 +680,16 @@ class _AuthCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 2,
                 children: [
                   TextButton(
                     onPressed: onToggleMode,
                     child: Text(isSignIn ? 'Need an account?' : 'Already have an account?'),
                   ),
-                  const Spacer(),
                   TextButton(
                     onPressed: firebaseReady ? onResetPassword : null,
                     child: const Text('Reset password'),
