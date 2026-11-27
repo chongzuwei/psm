@@ -52,9 +52,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
     setState(() => _sending = true);
     try {
+      final displayName = widget.user.displayName?.trim();
+      final senderName = displayName?.isNotEmpty == true
+          ? displayName!
+          : widget.user.email?.trim() ?? '';
       await FirebaseFirestore.instance.collection('messages').add({
         'senderId': widget.user.uid,
         'senderEmail': widget.user.email?.trim().toLowerCase(),
+        'senderName': senderName,
         'recipientEmail': recipient,
         'conversationId': _conversationId(widget.user.email, recipient),
         'subject': 'Academic message',
@@ -208,6 +213,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   final users = contactsSnapshot.data?.docs ?? const [];
+                  final participantNames = <String, String>{};
+                  for (final contact in users) {
+                    final data = contact.data();
+                    final contactEmail = (data['email'] as String?)
+                        ?.trim()
+                        .toLowerCase();
+                    if (contactEmail != null && contactEmail.isNotEmpty) {
+                      participantNames[contactEmail] = _userDisplayName(
+                        data,
+                        contactEmail,
+                      );
+                    }
+                  }
                   if (_selectedRecipient == null && users.isNotEmpty) {
                     final firstAvailableUser = users
                         .cast<QueryDocumentSnapshot<Map<String, dynamic>>>()
@@ -258,6 +276,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         currentUserId: widget.user.uid,
                         currentUserEmail:
                             widget.user.email?.trim().toLowerCase() ?? '',
+                        currentUserName:
+                            widget.user.displayName?.trim().isNotEmpty == true
+                            ? widget.user.displayName!.trim()
+                            : email,
+                        participantNames: participantNames,
                         onEditMessage: _editMessage,
                         onDeleteMessage: _deleteMessage,
                       );
@@ -519,6 +542,8 @@ class _ChatPanel extends StatelessWidget {
     required this.onOpenAttachment,
     required this.currentUserId,
     required this.currentUserEmail,
+    required this.currentUserName,
+    required this.participantNames,
     required this.onEditMessage,
     required this.onDeleteMessage,
   });
@@ -535,6 +560,8 @@ class _ChatPanel extends StatelessWidget {
   final Future<void> Function(String) onOpenAttachment;
   final String currentUserId;
   final String currentUserEmail;
+  final String currentUserName;
+  final Map<String, String> participantNames;
   final Future<void> Function(QueryDocumentSnapshot<Map<String, dynamic>>)
   onEditMessage;
   final Future<void> Function(QueryDocumentSnapshot<Map<String, dynamic>>)
@@ -598,6 +625,21 @@ class _ChatPanel extends StatelessWidget {
                           (data['senderId'] == null &&
                               (data['senderEmail'] as String?)?.toLowerCase() ==
                                   currentUserEmail);
+                      final senderEmail = (data['senderEmail'] as String?)
+                          ?.trim()
+                          .toLowerCase();
+                      final storedSenderName =
+                          (data['senderName'] as String?)?.trim();
+                      final senderName = isSentByCurrentUser
+                          ? currentUserName
+                          : (senderEmail == null
+                                ? null
+                                : participantNames[senderEmail]) ??
+                              (storedSenderName?.isNotEmpty == true
+                                  ? storedSenderName
+                                  : null) ??
+                              senderEmail ??
+                              'Unknown sender';
                       return TweenAnimationBuilder<double>(
                         key: ValueKey(messages[index].id),
                         tween: Tween(begin: 0, end: 1),
@@ -650,8 +692,9 @@ class _ChatPanel extends StatelessWidget {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        data['subject'] as String? ??
-                                            'No subject',
+                                        senderName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w700,
                                         ),

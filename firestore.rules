@@ -102,7 +102,7 @@ service cloud.firestore {
 
     match /schedules/{scheduleId} {
       allow read: if signedIn();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isAdmin() || isTeacher();
     }
 
     match /feedback/{feedbackId} {

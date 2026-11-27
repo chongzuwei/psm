@@ -293,7 +293,7 @@ class _ActivityChart extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             SizedBox(
-              height: 94,
+              height: 112,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisAlignment: MainAxisAlignment.spaceAround,

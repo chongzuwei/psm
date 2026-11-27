@@ -118,18 +118,20 @@ class RoleHomeScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   _HomeAnalysis(user: user, role: role),
                   const SizedBox(height: 24),
-                  if (role != 'student') ...[
+                  if (role == 'student' || role == 'teacher' || role == 'admin') ...[
                     Text(
-                      'Your schedule',
+                      role == 'student' ? 'Your timetable' : 'Your schedule',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 8),
                     ScheduleAvailabilitySummary(
                       isAdmin: role == 'admin',
+                      isStudent: role == 'student',
+                      canManage: role == 'admin' || role == 'teacher',
                       onManagePressed: () async {
                         await Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => const ScheduleAvailabilityScreen(),
+                            builder: (_) => ScheduleAvailabilityScreen(role: role),
                           ),
                         );
                       },
@@ -283,7 +285,7 @@ class RoleHomeScreen extends StatelessWidget {
               await Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => _DashboardSectionRoute(
                   selectedIndex: 1,
-                  child: const ScheduleAvailabilityScreen(),
+                  child: ScheduleAvailabilityScreen(role: role),
                   user: user,
                   firebaseReady: firebaseReady,
                   role: role,
@@ -828,7 +830,7 @@ class _DashboardSectionRoute extends StatelessWidget {
             ? null
             : () => _replaceWith(
                 context,
-                const ScheduleAvailabilityScreen(),
+                ScheduleAvailabilityScreen(role: role),
                 1,
               ),
         onThirdPressed: role == 'parent'
@@ -904,7 +906,7 @@ class _DashboardBottomNav extends StatelessWidget {
                 child: _BottomNavItem(
                   label: learningLabel,
                   icon: Icons.menu_book_rounded,
-                  selected: selectedIndex == 2,
+                  selected: selectedIndex == (thirdLabel == null ? 2 : 1),
                   onTap: onLearningPressed!,
                 ),
               ),
@@ -948,51 +950,64 @@ class _BottomNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18),
-        if (selected) ...[
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ],
-    );
-
-    return Semantics(
-      button: true,
-      label: label,
-      selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Center(
-            child: IconTheme(
-              data: IconThemeData(
-                color: selected ? const Color(0xFF0868E8) : Colors.white,
-              ),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(
-                  color: selected ? const Color(0xFF0868E8) : Colors.white,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showLabel = selected && constraints.maxWidth >= 76;
+        final content = Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18),
+            if (showLabel) ...[
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                child: content,
+              ),
+            ],
+          ],
+        );
+
+        return Semantics(
+          button: true,
+          label: label,
+          selected: selected,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: selected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Center(
+                child: IconTheme(
+                  data: IconThemeData(
+                    color: selected ? const Color(0xFF0868E8) : Colors.white,
+                  ),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(
+                      color: selected ? const Color(0xFF0868E8) : Colors.white,
+                    ),
+                    child: content,
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -1083,11 +1098,13 @@ class ScheduleAvailabilitySummary extends StatelessWidget {
   const ScheduleAvailabilitySummary({
     super.key,
     required this.isAdmin,
+    required this.canManage,
     this.isStudent = false,
     required this.onManagePressed,
   });
 
   final bool isAdmin;
+  final bool canManage;
   final bool isStudent;
   final VoidCallback onManagePressed;
 
@@ -1096,12 +1113,28 @@ class ScheduleAvailabilitySummary extends StatelessWidget {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('schedules')
-          .orderBy('sortKey')
           .snapshots(),
       builder: (context, snapshot) {
         final slots = (snapshot.data?.docs ?? const [])
             .where((doc) => doc.data()['active'] != false)
-            .toList();
+            .toList()
+          ..sort((a, b) {
+            final aData = a.data();
+            final bData = b.data();
+            final aSort = aData['sortKey'] as int?;
+            final bSort = bData['sortKey'] as int?;
+            if (aSort != null && bSort != null) {
+              return aSort.compareTo(bSort);
+            }
+            final aDay = aData['dayIndex'] as int? ?? 7;
+            final bDay = bData['dayIndex'] as int? ?? 7;
+            if (aDay != bDay) {
+              return aDay.compareTo(bDay);
+            }
+            final aTime = aData['startMinutes'] as int? ?? 1440;
+            final bTime = bData['startMinutes'] as int? ?? 1440;
+            return aTime.compareTo(bTime);
+          });
 
         return Card(
           elevation: 0,
@@ -1144,7 +1177,7 @@ class ScheduleAvailabilitySummary extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (isAdmin)
+                    if (canManage)
                       TextButton.icon(
                         onPressed: onManagePressed,
                         icon: const Icon(Icons.edit_calendar_outlined),

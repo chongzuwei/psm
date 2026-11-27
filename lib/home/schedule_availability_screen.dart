@@ -2,23 +2,30 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 class ScheduleAvailabilityScreen extends StatelessWidget {
-  const ScheduleAvailabilityScreen({super.key});
+  const ScheduleAvailabilityScreen({super.key, this.role = ''});
+
+  final String role;
+
+  bool get isStudent => role == 'student';
+  bool get canManage => role == 'admin' || role == 'teacher';
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Schedule Availability'),
+        title: Text(isStudent ? 'Timetable' : 'Schedule Availability'),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          await _openEditor(context);
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Add slot'),
-      ),
+      floatingActionButton: canManage
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                await _openEditor(context);
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Add slot'),
+            )
+          : null,
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance.collection('schedules').orderBy('sortKey').snapshots(),
+        stream: FirebaseFirestore.instance.collection('schedules').snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -29,7 +36,7 @@ class ScheduleAvailabilityScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Unable to load schedule availability.',
+                  'Unable to load schedule availability: ${snapshot.error}',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
@@ -37,12 +44,35 @@ class ScheduleAvailabilityScreen extends StatelessWidget {
             );
           }
 
-          final docs = snapshot.data?.docs ?? const [];
+          final docs = (snapshot.data?.docs ?? const [])
+              .where((doc) => !isStudent || doc.data()['active'] != false)
+              .toList()
+            ..sort((a, b) {
+              final aData = a.data();
+              final bData = b.data();
+              final aSort = aData['sortKey'] as int?;
+              final bSort = bData['sortKey'] as int?;
+              if (aSort != null && bSort != null) {
+                return aSort.compareTo(bSort);
+              }
+              final aDay = aData['dayIndex'] as int? ?? 7;
+              final bDay = bData['dayIndex'] as int? ?? 7;
+              if (aDay != bDay) {
+                return aDay.compareTo(bDay);
+              }
+              final aTime = aData['startMinutes'] as int? ?? 1440;
+              final bTime = bData['startMinutes'] as int? ?? 1440;
+              return aTime.compareTo(bTime);
+            });
           if (docs.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No availability slots configured yet.'),
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  isStudent
+                      ? 'No timetable has been published yet.'
+                      : 'No availability slots configured yet.',
+                ),
               ),
             );
           }
@@ -89,32 +119,50 @@ class ScheduleAvailabilityScreen extends StatelessWidget {
                         const SizedBox(height: 8),
                         Text(notes),
                       ],
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () async {
-                              await _openEditor(context, docId: doc.id, initialData: data);
-                            },
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Edit'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () async {
-                              await FirebaseFirestore.instance.collection('schedules').doc(doc.id).delete();
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Availability slot deleted.')),
-                                );
-                              }
-                            },
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Delete'),
-                          ),
-                        ],
-                      ),
+                      if (canManage) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                await _openEditor(context, docId: doc.id, initialData: data);
+                              },
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Edit'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                try {
+                                  await FirebaseFirestore.instance
+                                      .collection('schedules')
+                                      .doc(doc.id)
+                                      .delete();
+                                } on FirebaseException catch (error) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Unable to delete schedule (${error.code}).',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return;
+                                }
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Availability slot deleted.')),
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.delete_outline),
+                              label: const Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -154,7 +202,22 @@ class ScheduleAvailabilityScreen extends StatelessWidget {
       if (docId == null) 'createdAt': FieldValue.serverTimestamp(),
     };
 
-    await FirebaseFirestore.instance.collection('schedules').doc(docId).set(payload, SetOptions(merge: true));
+    try {
+      await FirebaseFirestore.instance
+          .collection('schedules')
+          .doc(docId)
+          .set(payload, SetOptions(merge: true));
+    } on FirebaseException catch (error) {
+      if (context.mounted) {
+        final message = error.code == 'permission-denied'
+            ? 'Permission denied. Deploy the updated Firestore rules.'
+            : 'Unable to save schedule (${error.code}).';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+      return;
+    }
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

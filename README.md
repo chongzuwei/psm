@@ -15,6 +15,9 @@ admin@psm.com admin123
 Settings → About phone-》版本info-》版本号 ckick 7 times
 other setting ->developer option->usb 调试
 ```bash
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -P 5039 nodaemon server
+$env:ADB_SERVER_SOCKET = 'tcp:localhost:5039'
+flutter devices
 flutter pub get
 flutter run --dart-define="GEMINI_API_KEY="
 
@@ -62,11 +65,15 @@ firebase use psm2-8c2fc
 firebase deploy --only firestore:rules
 ```
 
+Admins and teachers can create and manage schedule slots. Signed-in students
+can view published (active) slots in their timetable. Deploy the Firestore
+rules above after changing these permissions.
+
 ### Document resources
 
-Learning resources use Google Drive or OneDrive links, so Firebase Storage is
-not required. Upload the document there, enable link sharing, and paste the
-complete `https://` link into the app.
+Firebase Storage is not required for the current profile or learning-resource
+flows. Upload learning documents to Google Drive or OneDrive, enable link
+sharing, and paste the complete `https://` link into the app.
 
 Teacher sign-up requires a supporting document link. Upload the document to
 Google Drive or OneDrive, enable link sharing, and paste the complete `https://`

@@ -290,54 +290,76 @@ class _MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Align(
-      alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (!message.isUser) ...[
-            const CircleAvatar(
-              radius: 16,
-              backgroundColor: Color(0xFFE0E7FF),
-              child: Icon(Icons.smart_toy_outlined, size: 18, color: Color(0xFF4338CA)),
-            ),
-            const SizedBox(width: 8),
-          ],
-          Container(
-            constraints: const BoxConstraints(maxWidth: 520),
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-            decoration: BoxDecoration(
-              color: message.isError
-                  ? colorScheme.errorContainer
-                  : message.isUser
-                      ? colorScheme.primary
-                      : colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              message.text,
-              style: TextStyle(
-                color: message.isError
-                    ? colorScheme.onErrorContainer
-                    : message.isUser
-                        ? colorScheme.onPrimary
-                        : colorScheme.onSurfaceVariant,
-                height: 1.35,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxBubbleWidth = (constraints.maxWidth * 0.78)
+            .clamp(0.0, 520.0)
+            .toDouble();
+        return Align(
+          alignment: message.isUser
+              ? Alignment.centerRight
+              : Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (!message.isUser) ...[
+                const CircleAvatar(
+                  radius: 16,
+                  backgroundColor: Color(0xFFE0E7FF),
+                  child: Icon(
+                    Icons.smart_toy_outlined,
+                    size: 18,
+                    color: Color(0xFF4338CA),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Container(
+                  constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: message.isError
+                        ? colorScheme.errorContainer
+                        : message.isUser
+                            ? colorScheme.primary
+                            : colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Text(
+                    message.text,
+                    style: TextStyle(
+                      color: message.isError
+                          ? colorScheme.onErrorContainer
+                          : message.isUser
+                              ? colorScheme.onPrimary
+                              : colorScheme.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (message.isUser) ...[
+                const SizedBox(width: 8),
+                const CircleAvatar(
+                  radius: 16,
+                  backgroundColor: Color(0xFFDBEAFE),
+                  child: Icon(
+                    Icons.person_outline,
+                    size: 18,
+                    color: Color(0xFF1D4ED8),
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (message.isUser) ...[
-            const SizedBox(width: 8),
-            const CircleAvatar(
-              radius: 16,
-              backgroundColor: Color(0xFFDBEAFE),
-              child: Icon(Icons.person_outline, size: 18, color: Color(0xFF1D4ED8)),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }
